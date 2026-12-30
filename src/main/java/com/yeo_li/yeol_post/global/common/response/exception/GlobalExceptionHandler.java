@@ -64,8 +64,8 @@ public class GlobalExceptionHandler {
             .throwable(e)
             .build());
 
-        return handleExceptionInternalFalse(e, ErrorStatus.INTERNAL_SERVER_ERROR, HttpHeaders.EMPTY,
-            ErrorStatus.INTERNAL_SERVER_ERROR.getHttpStatus(), request, e.getMessage());
+        return handleExceptionInternal(e, ErrorStatus.INTERNAL_SERVER_ERROR.getReasonHttpStatus(),
+            HttpHeaders.EMPTY, request);
     }
 
     @ExceptionHandler(value = GeneralException.class)

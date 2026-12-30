@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - changeSet:
+      id: 021-align-excluded-visitor-collation
+      author: yeoli
+      dbms: mysql
+      runInTransaction: false
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              SET @excluded_visitor_collation_sql = (
+                SELECT CASE
+                  WHEN excluded_column.COLLATION_NAME = access_column.COLLATION_NAME THEN 'DO 0'
+                  ELSE CONCAT(
+                    'ALTER TABLE excluded_visitor MODIFY COLUMN visitor_id VARCHAR(36) CHARACTER SET ',
+                    access_column.CHARACTER_SET_NAME, ' COLLATE ', access_column.COLLATION_NAME, ' NOT NULL'
+                  )
+                END
+                FROM information_schema.COLUMNS access_column
+                JOIN information_schema.COLUMNS excluded_column
+                  ON excluded_column.TABLE_SCHEMA = access_column.TABLE_SCHEMA
+                  AND excluded_column.TABLE_NAME = 'excluded_visitor'
+                  AND excluded_column.COLUMN_NAME = 'visitor_id'
+                WHERE access_column.TABLE_SCHEMA = DATABASE()
+                  AND access_column.TABLE_NAME = 'access_log'
+                  AND access_column.COLUMN_NAME = 'visitor_id'
+              );
+              PREPARE align_excluded_visitor_collation FROM @excluded_visitor_collation_sql;
+              EXECUTE align_excluded_visitor_collation;
+              DEALLOCATE PREPARE align_excluded_visitor_collation;
