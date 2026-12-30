@@ -27,7 +27,7 @@ public record StatsResponse(
     ) {}
 
     public record Bucket(
-        LocalDate date, long visitorCount, long readerCount, List<PublishedPost> publishedPosts
+        LocalDate date, Integer hour, long visitorCount, long readerCount, List<PublishedPost> publishedPosts
     ) {}
 
     public record PublishedPost(long postId, String title) {}

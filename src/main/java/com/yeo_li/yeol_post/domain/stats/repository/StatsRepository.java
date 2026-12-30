@@ -53,13 +53,18 @@ public class StatsRepository {
             .single();
     }
 
-    public List<Bucket> buckets(StatsPeriod period, Long postId) {
-        String sql = "SELECT DATE_FORMAT(a.created_at, :format) AS bucket, "
+    public List<Bucket> buckets(StatsPeriod period, Long postId, Unit unit) {
+        String dateExpression = switch (unit) {
+            case HOUR, DAY -> "DATE_FORMAT(a.created_at, '%Y-%m-%d')";
+            case MONTH -> "DATE_FORMAT(a.created_at, '%Y-%m-01')";
+        };
+        String hourExpression = unit == Unit.HOUR ? "HOUR(a.created_at)" : "0";
+        String sql = "SELECT " + dateExpression + " AS bucket_date, " + hourExpression + " AS bucket_hour, "
             + VISIT_COUNTS + VISITS_IN_PERIOD + postFilter(postId)
-            + " GROUP BY bucket";
+            + " GROUP BY bucket_date, bucket_hour";
         return forPeriod(sql, period, postId)
-            .param("format", period.unit() == Unit.DAY ? "%Y-%m-%d" : "%Y-%m-01")
-            .query((rs, rowNum) -> new Bucket(LocalDate.parse(rs.getString("bucket")),
+            .query((rs, rowNum) -> new Bucket(
+                LocalDate.parse(rs.getString("bucket_date")).atTime(rs.getInt("bucket_hour"), 0),
                 new Visits(rs.getLong("visitor_count"), rs.getLong("reader_count"),
                     rs.getLong("view_count"))))
             .list();
@@ -175,7 +180,7 @@ public class StatsRepository {
         public static final Visits EMPTY = new Visits(0, 0, 0);
     }
 
-    public record Bucket(LocalDate date, Visits visits) {}
+    public record Bucket(LocalDateTime start, Visits visits) {}
 
     public record RankedPost(
         long postId, String title, Long categoryId, String categoryName, LocalDateTime publishedAt,

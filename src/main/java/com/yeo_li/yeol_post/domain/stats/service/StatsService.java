@@ -35,12 +35,13 @@ public class StatsService {
     private final StatsRepository statsRepository;
     private final PostRepository postRepository;
 
-    public StatsResponse getStats(String from, String to) {
-        LocalDate today = StatsPeriod.today();
+    public StatsResponse getStats(String from, String to, String requestedUnit) {
+        LocalDateTime now = StatsPeriod.now();
+        LocalDate today = now.toLocalDate();
         StatsPeriod period = StatsPeriod.parse(from, to, today);
+        Unit unit = period.unit(requestedUnit);
         LocalDate recordedFrom = statsRepository.recordedFrom();
         StatsPeriod previous = previousPeriod(period, recordedFrom);
-        Unit unit = period.unit();
 
         Visits visits = statsRepository.visits(period, null);
         Visits todayVisits = period.from().equals(today) ? visits
@@ -50,15 +51,15 @@ public class StatsService {
                 post.categoryName(), post.publishedAt(), post.readerCount(), post.viewCount(),
                 post.previousReaderCount()))
             .toList();
-        Map<LocalDate, List<StatsResponse.PublishedPost>> publications = publications(period, posts);
-        Map<LocalDate, Visits> byDate = visitsByDate(period, null);
+        Map<LocalDateTime, List<StatsResponse.PublishedPost>> publications = publications(period, posts, unit);
+        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, null, unit);
         List<StatsResponse.Bucket> buckets = new ArrayList<>();
 
-        for (LocalDate date = unit.bucketOf(period.from()); !date.isAfter(period.to());
-            date = unit.nextBucket(date)) {
-            Visits bucket = byDate.getOrDefault(date, Visits.EMPTY);
-            buckets.add(new StatsResponse.Bucket(date, bucket.visitorCount(), bucket.readerCount(),
-                publications.getOrDefault(date, List.of())));
+        for (LocalDateTime start : period.bucketStarts(unit, now)) {
+            Visits bucket = byBucket.getOrDefault(start, Visits.EMPTY);
+            Integer hour = unit == Unit.HOUR ? start.getHour() : null;
+            buckets.add(new StatsResponse.Bucket(start.toLocalDate(), hour, bucket.visitorCount(),
+                bucket.readerCount(), publications.getOrDefault(start, List.of())));
         }
 
         List<StatsResponse.Source> sources = sources(period, null, visits.visitorCount()).stream()
@@ -71,8 +72,10 @@ public class StatsService {
             buckets, posts, sources);
     }
 
-    public PostStatsResponse getPostStats(long postId, String from, String to) {
-        StatsPeriod period = StatsPeriod.parse(from, to, StatsPeriod.today());
+    public PostStatsResponse getPostStats(long postId, String from, String to, String requestedUnit) {
+        LocalDateTime now = StatsPeriod.now();
+        StatsPeriod period = StatsPeriod.parse(from, to, now.toLocalDate());
+        Unit unit = period.unit(requestedUnit);
         Post post = postRepository.findByIdAndIsPublishedTrueAndIsDeletedFalse(postId)
             .orElseThrow(() -> new GeneralException(ErrorStatus.RESOURCE_NOT_FOUND));
         Category category = post.getCategory();
@@ -89,14 +92,14 @@ public class StatsService {
         }
 
         Visits visits = statsRepository.visits(period, postId);
-        Unit unit = period.unit();
-        Map<LocalDate, Visits> byDate = visitsByDate(period, postId);
+        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, postId, unit);
         List<PostStatsResponse.Bucket> buckets = new ArrayList<>();
 
-        for (LocalDate date = unit.bucketOf(period.from()); !date.isAfter(period.to());
-            date = unit.nextBucket(date)) {
-            Visits bucket = byDate.getOrDefault(date, Visits.EMPTY);
-            buckets.add(new PostStatsResponse.Bucket(date, bucket.readerCount(), bucket.viewCount()));
+        for (LocalDateTime start : period.bucketStarts(unit, now)) {
+            Visits bucket = byBucket.getOrDefault(start, Visits.EMPTY);
+            Integer hour = unit == Unit.HOUR ? start.getHour() : null;
+            buckets.add(new PostStatsResponse.Bucket(start.toLocalDate(), hour, bucket.readerCount(),
+                bucket.viewCount()));
         }
 
         List<PostStatsResponse.Source> sources = sources(period, postId, visits.readerCount()).stream()
@@ -124,23 +127,23 @@ public class StatsService {
             statsRepository.likes(period, postId), statsRepository.comments(period, postId));
     }
 
-    private Map<LocalDate, List<StatsResponse.PublishedPost>> publications(StatsPeriod period,
-        List<StatsResponse.Post> posts) {
-        Map<LocalDate, List<StatsResponse.PublishedPost>> byDate = new HashMap<>();
+    private Map<LocalDateTime, List<StatsResponse.PublishedPost>> publications(StatsPeriod period,
+        List<StatsResponse.Post> posts, Unit unit) {
+        Map<LocalDateTime, List<StatsResponse.PublishedPost>> byBucket = new HashMap<>();
         for (StatsResponse.Post post : posts) {
             if (post.publishedAt() != null && !post.publishedAt().isBefore(period.start())
                 && post.publishedAt().isBefore(period.until())) {
-                LocalDate date = period.unit().bucketOf(post.publishedAt().toLocalDate());
-                byDate.computeIfAbsent(date, key -> new ArrayList<>())
+                LocalDateTime bucket = unit.bucketOf(post.publishedAt());
+                byBucket.computeIfAbsent(bucket, key -> new ArrayList<>())
                     .add(new StatsResponse.PublishedPost(post.postId(), post.title()));
             }
         }
-        return byDate;
+        return byBucket;
     }
 
-    private Map<LocalDate, Visits> visitsByDate(StatsPeriod period, Long postId) {
-        return statsRepository.buckets(period, postId).stream()
-            .collect(Collectors.toMap(Bucket::date, Bucket::visits));
+    private Map<LocalDateTime, Visits> visitsByBucket(StatsPeriod period, Long postId, Unit unit) {
+        return statsRepository.buckets(period, postId, unit).stream()
+            .collect(Collectors.toMap(Bucket::start, Bucket::visits));
     }
 
     private List<Map.Entry<StatsSource, Long>> sources(StatsPeriod period, Long postId, long audience) {
