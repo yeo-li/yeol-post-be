@@ -33,13 +33,14 @@ class MailTemplateRendererTest {
             Map<String, Object> variables = new HashMap<>();
             variables.put("title", "제목");
             variables.put("summary", null);
-            variables.put("postId", 1L);
+            variables.put("postId", 10L);
             variables.put("frontendOrigin", "https://yeolpost.dev");
             variables.put("token", "verify-token-123");
 
             String html = mailTemplateRenderer.render("mail/post.html", variables);
 
             assertThat(html).contains("제목");
+            assertThat(html).contains("href=\"https://yeolpost.dev/posts/10?from=mail\"");
             assertThat(html).doesNotContain("{summary}");
         }
 
