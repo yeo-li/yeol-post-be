@@ -27,8 +27,10 @@ public class StatsController {
     @Operation(summary = "전체 통계 조회", description = "관리자 전용. 한국 시간 기준 시작일과 종료일을 포함합니다.")
     public ApiResponse<StatsResponse> getStats(
         @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("from") String from,
-        @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("to") String to) {
-        return ApiResponse.onSuccess(statsService.getStats(from, to));
+        @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("to") String to,
+        @Parameter(description = "30일 이하의 기간을 시간별로 조회", schema = @Schema(allowableValues = "HOUR"))
+        @RequestParam(value = "unit", required = false) String unit) {
+        return ApiResponse.onSuccess(statsService.getStats(from, to, unit));
     }
 
     @GetMapping("/posts/{postId}")
@@ -36,7 +38,9 @@ public class StatsController {
     public ApiResponse<PostStatsResponse> getPostStats(
         @PathVariable("postId") long postId,
         @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("from") String from,
-        @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("to") String to) {
-        return ApiResponse.onSuccess(statsService.getPostStats(postId, from, to));
+        @Parameter(schema = @Schema(type = "string", format = "date")) @RequestParam("to") String to,
+        @Parameter(description = "30일 이하의 기간을 시간별로 조회", schema = @Schema(allowableValues = "HOUR"))
+        @RequestParam(value = "unit", required = false) String unit) {
+        return ApiResponse.onSuccess(statsService.getPostStats(postId, from, to, unit));
     }
 }

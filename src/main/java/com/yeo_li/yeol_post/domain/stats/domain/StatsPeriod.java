@@ -4,10 +4,13 @@ import com.yeo_li.yeol_post.global.common.response.code.resultCode.ErrorStatus;
 import com.yeo_li.yeol_post.global.common.response.exception.GeneralException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 public record StatsPeriod(LocalDate from, LocalDate to) {
 
@@ -29,8 +32,8 @@ public record StatsPeriod(LocalDate from, LocalDate to) {
         throw new GeneralException(ErrorStatus.VALIDATION_ERROR);
     }
 
-    public static LocalDate today() {
-        return LocalDate.now(SEOUL);
+    public static LocalDateTime now() {
+        return LocalDateTime.now(SEOUL);
     }
 
     public LocalDateTime start() {
@@ -46,7 +49,29 @@ public record StatsPeriod(LocalDate from, LocalDate to) {
     }
 
     public Unit unit() {
-        return days() <= 62 ? Unit.DAY : Unit.MONTH;
+        long days = days();
+        if (days == 1) {
+            return Unit.HOUR;
+        }
+        return days <= 92 ? Unit.DAY : Unit.MONTH;
+    }
+
+    public Unit unit(String requestedUnit) {
+        if (requestedUnit == null) {
+            return unit();
+        }
+        if (Unit.HOUR.name().equals(requestedUnit) && days() <= 30) {
+            return Unit.HOUR;
+        }
+        throw new GeneralException(ErrorStatus.VALIDATION_ERROR);
+    }
+
+    public List<LocalDateTime> bucketStarts(Unit unit, LocalDateTime now) {
+        LocalDateTime lastBucket = unit.bucketOf(to.equals(now.toLocalDate())
+            ? now : to.atTime(LocalTime.MAX));
+        return Stream.iterate(unit.bucketOf(start()), bucket -> !bucket.isAfter(lastBucket),
+                unit::nextBucket)
+            .toList();
     }
 
     private long days() {
@@ -54,14 +79,22 @@ public record StatsPeriod(LocalDate from, LocalDate to) {
     }
 
     public enum Unit {
-        DAY, MONTH;
+        HOUR, DAY, MONTH;
 
-        public LocalDate bucketOf(LocalDate date) {
-            return this == DAY ? date : date.withDayOfMonth(1);
+        public LocalDateTime bucketOf(LocalDateTime dateTime) {
+            return switch (this) {
+                case HOUR -> dateTime.truncatedTo(ChronoUnit.HOURS);
+                case DAY -> dateTime.toLocalDate().atStartOfDay();
+                case MONTH -> dateTime.toLocalDate().withDayOfMonth(1).atStartOfDay();
+            };
         }
 
-        public LocalDate nextBucket(LocalDate date) {
-            return this == DAY ? date.plusDays(1) : date.plusMonths(1);
+        public LocalDateTime nextBucket(LocalDateTime bucket) {
+            return switch (this) {
+                case HOUR -> bucket.plusHours(1);
+                case DAY -> bucket.plusDays(1);
+                case MONTH -> bucket.plusMonths(1);
+            };
         }
     }
 }
