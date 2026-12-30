@@ -35,13 +35,13 @@ public class StatsService {
     private final StatsRepository statsRepository;
     private final PostRepository postRepository;
 
-    public StatsResponse getStats(String from, String to) {
+    public StatsResponse getStats(String from, String to, String requestedUnit) {
         LocalDateTime now = StatsPeriod.now();
         LocalDate today = now.toLocalDate();
         StatsPeriod period = StatsPeriod.parse(from, to, today);
+        Unit unit = period.unit(requestedUnit);
         LocalDate recordedFrom = statsRepository.recordedFrom();
         StatsPeriod previous = previousPeriod(period, recordedFrom);
-        Unit unit = period.unit();
 
         Visits visits = statsRepository.visits(period, null);
         Visits todayVisits = period.from().equals(today) ? visits
@@ -51,11 +51,11 @@ public class StatsService {
                 post.categoryName(), post.publishedAt(), post.readerCount(), post.viewCount(),
                 post.previousReaderCount()))
             .toList();
-        Map<LocalDateTime, List<StatsResponse.PublishedPost>> publications = publications(period, posts);
-        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, null);
+        Map<LocalDateTime, List<StatsResponse.PublishedPost>> publications = publications(period, posts, unit);
+        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, null, unit);
         List<StatsResponse.Bucket> buckets = new ArrayList<>();
 
-        for (LocalDateTime start : period.bucketStarts(now)) {
+        for (LocalDateTime start : period.bucketStarts(unit, now)) {
             Visits bucket = byBucket.getOrDefault(start, Visits.EMPTY);
             Integer hour = unit == Unit.HOUR ? start.getHour() : null;
             buckets.add(new StatsResponse.Bucket(start.toLocalDate(), hour, bucket.visitorCount(),
@@ -72,9 +72,10 @@ public class StatsService {
             buckets, posts, sources);
     }
 
-    public PostStatsResponse getPostStats(long postId, String from, String to) {
+    public PostStatsResponse getPostStats(long postId, String from, String to, String requestedUnit) {
         LocalDateTime now = StatsPeriod.now();
         StatsPeriod period = StatsPeriod.parse(from, to, now.toLocalDate());
+        Unit unit = period.unit(requestedUnit);
         Post post = postRepository.findByIdAndIsPublishedTrueAndIsDeletedFalse(postId)
             .orElseThrow(() -> new GeneralException(ErrorStatus.RESOURCE_NOT_FOUND));
         Category category = post.getCategory();
@@ -91,11 +92,10 @@ public class StatsService {
         }
 
         Visits visits = statsRepository.visits(period, postId);
-        Unit unit = period.unit();
-        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, postId);
+        Map<LocalDateTime, Visits> byBucket = visitsByBucket(period, postId, unit);
         List<PostStatsResponse.Bucket> buckets = new ArrayList<>();
 
-        for (LocalDateTime start : period.bucketStarts(now)) {
+        for (LocalDateTime start : period.bucketStarts(unit, now)) {
             Visits bucket = byBucket.getOrDefault(start, Visits.EMPTY);
             Integer hour = unit == Unit.HOUR ? start.getHour() : null;
             buckets.add(new PostStatsResponse.Bucket(start.toLocalDate(), hour, bucket.readerCount(),
@@ -128,9 +128,8 @@ public class StatsService {
     }
 
     private Map<LocalDateTime, List<StatsResponse.PublishedPost>> publications(StatsPeriod period,
-        List<StatsResponse.Post> posts) {
+        List<StatsResponse.Post> posts, Unit unit) {
         Map<LocalDateTime, List<StatsResponse.PublishedPost>> byBucket = new HashMap<>();
-        Unit unit = period.unit();
         for (StatsResponse.Post post : posts) {
             if (post.publishedAt() != null && !post.publishedAt().isBefore(period.start())
                 && post.publishedAt().isBefore(period.until())) {
@@ -142,8 +141,8 @@ public class StatsService {
         return byBucket;
     }
 
-    private Map<LocalDateTime, Visits> visitsByBucket(StatsPeriod period, Long postId) {
-        return statsRepository.buckets(period, postId).stream()
+    private Map<LocalDateTime, Visits> visitsByBucket(StatsPeriod period, Long postId, Unit unit) {
+        return statsRepository.buckets(period, postId, unit).stream()
             .collect(Collectors.toMap(Bucket::start, Bucket::visits));
     }
 

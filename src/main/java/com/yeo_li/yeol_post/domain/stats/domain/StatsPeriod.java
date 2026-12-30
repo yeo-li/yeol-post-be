@@ -56,8 +56,17 @@ public record StatsPeriod(LocalDate from, LocalDate to) {
         return days <= 92 ? Unit.DAY : Unit.MONTH;
     }
 
-    public List<LocalDateTime> bucketStarts(LocalDateTime now) {
-        Unit unit = unit();
+    public Unit unit(String requestedUnit) {
+        if (requestedUnit == null) {
+            return unit();
+        }
+        if (Unit.HOUR.name().equals(requestedUnit) && days() <= 30) {
+            return Unit.HOUR;
+        }
+        throw new GeneralException(ErrorStatus.VALIDATION_ERROR);
+    }
+
+    public List<LocalDateTime> bucketStarts(Unit unit, LocalDateTime now) {
         LocalDateTime lastBucket = unit.bucketOf(to.equals(now.toLocalDate())
             ? now : to.atTime(LocalTime.MAX));
         return Stream.iterate(unit.bucketOf(start()), bucket -> !bucket.isAfter(lastBucket),

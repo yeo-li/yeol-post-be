@@ -1,5 +1,6 @@
 package com.yeo_li.yeol_post.domain.stats.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -9,9 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.yeo_li.yeol_post.domain.post.domain.Post;
 import com.yeo_li.yeol_post.domain.post.repository.PostRepository;
 import com.yeo_li.yeol_post.domain.stats.domain.StatsPeriod;
+import com.yeo_li.yeol_post.domain.stats.domain.StatsPeriod.Unit;
 import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository;
 import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository.Bucket;
 import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository.RankedPost;
@@ -35,6 +39,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 @WebMvcTest(properties = {
     "app.frontend.origin=https://blog.yeo-li.com",
@@ -54,6 +59,9 @@ class StatsControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockitoBean
     private StatsRepository statsRepository;
@@ -88,7 +96,7 @@ class StatsControllerTest {
         LocalDate today = StatsPeriod.now().toLocalDate();
         when(statsRepository.visits(new StatsPeriod(today, today), null))
             .thenReturn(new Visits(7, 6, 9));
-        when(statsRepository.buckets(PERIOD, null))
+        when(statsRepository.buckets(PERIOD, null, Unit.DAY))
             .thenReturn(List.of(new Bucket(FROM.atStartOfDay(), new Visits(5, 3, 4))));
         when(statsRepository.posts(PERIOD, null))
             .thenReturn(List.of(new RankedPost(42, "공개 글", 3L, "개발", FROM.atStartOfDay(), 3, 4, null)));
@@ -97,7 +105,7 @@ class StatsControllerTest {
                 new RefererCount("https://www.google.co.kr/search", 1),
                 new RefererCount("android-app://com.google.android.googlequicksearchbox/", 1)));
 
-        mvc.perform(get(STATS).param("from", FROM.toString()).param("to", TO.toString()))
+        MvcResult daily = mvc.perform(get(STATS).param("from", FROM.toString()).param("to", TO.toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.is_success").value(true))
             .andExpect(jsonPath("$.code").value("COMMON200"))
@@ -116,7 +124,30 @@ class StatsControllerTest {
             .andExpect(jsonPath("$.result.sources[1].source").value("DIRECT"))
             .andExpect(jsonPath("$.result.sources[1].visitorCount").value(1))
             .andExpect(jsonPath("$.result.sources[2].source").value("OTHER"))
-            .andExpect(jsonPath("$.result.sources[2].visitorCount").value(2));
+            .andExpect(jsonPath("$.result.sources[2].visitorCount").value(2))
+            .andReturn();
+
+        when(statsRepository.buckets(PERIOD, null, Unit.HOUR)).thenReturn(List.of(
+            new Bucket(FROM.plusDays(1).atStartOfDay(), new Visits(2, 2, 2)),
+            new Bucket(FROM.atStartOfDay(), new Visits(3, 1, 2))));
+
+        MvcResult hourly = mvc.perform(get(STATS).param("from", FROM.toString()).param("to", TO.toString())
+                .param("unit", "HOUR"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.unit").value("HOUR"))
+            .andExpect(jsonPath("$.result.buckets").value(hasSize(72)))
+            .andExpect(jsonPath("$.result.buckets[0].visitorCount").value(3))
+            .andExpect(jsonPath("$.result.buckets[0].publishedPosts[0].postId").value(42))
+            .andExpect(jsonPath("$.result.buckets[1].visitorCount").value(0))
+            .andExpect(jsonPath("$.result.buckets[23].hour").value(23))
+            .andExpect(jsonPath("$.result.buckets[24].date").value(FROM.plusDays(1).toString()))
+            .andExpect(jsonPath("$.result.buckets[24].hour").value(0))
+            .andExpect(jsonPath("$.result.buckets[24].visitorCount").value(2))
+            .andExpect(jsonPath("$.result.buckets[71].date").value(TO.toString()))
+            .andExpect(jsonPath("$.result.buckets[71].hour").value(23))
+            .andReturn();
+
+        assertThat(resultWithoutBuckets(hourly)).isEqualTo(resultWithoutBuckets(daily));
     }
 
     @Test
@@ -133,7 +164,7 @@ class StatsControllerTest {
         when(statsRepository.referers(PERIOD, 42L))
             .thenReturn(List.of(new RefererCount("https://search.naver.com", 1)));
 
-        mvc.perform(get(POST_STATS, 42).param("from", FROM.toString()).param("to", TO.toString()))
+        MvcResult daily = mvc.perform(get(POST_STATS, 42).param("from", FROM.toString()).param("to", TO.toString()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.post.totalViewCount").value(167))
             .andExpect(jsonPath("$.result.summary.viewCount").value(3))
@@ -143,7 +174,25 @@ class StatsControllerTest {
             .andExpect(jsonPath("$.result.sources[0].source").value("NAVER"))
             .andExpect(jsonPath("$.result.sources[0].readerCount").value(1))
             .andExpect(jsonPath("$.result.sources[1].source").value("DIRECT"))
-            .andExpect(jsonPath("$.result.sources[1].readerCount").value(1));
+            .andExpect(jsonPath("$.result.sources[1].readerCount").value(1))
+            .andReturn();
+
+        when(statsRepository.buckets(PERIOD, 42L, Unit.HOUR)).thenReturn(List.of(
+            new Bucket(FROM.atTime(11, 0), new Visits(1, 1, 2)),
+            new Bucket(TO.atTime(11, 0), new Visits(1, 1, 1))));
+        MvcResult hourly = mvc.perform(get(POST_STATS, 42).param("from", FROM.toString())
+                .param("to", TO.toString()).param("unit", "HOUR"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.unit").value("HOUR"))
+            .andExpect(jsonPath("$.result.buckets").value(hasSize(72)))
+            .andExpect(jsonPath("$.result.buckets[11].viewCount").value(2))
+            .andExpect(jsonPath("$.result.buckets[35].viewCount").value(0))
+            .andExpect(jsonPath("$.result.buckets[59].date").value(TO.toString()))
+            .andExpect(jsonPath("$.result.buckets[59].hour").value(11))
+            .andExpect(jsonPath("$.result.buckets[59].viewCount").value(1))
+            .andReturn();
+
+        assertThat(resultWithoutBuckets(hourly)).isEqualTo(resultWithoutBuckets(daily));
     }
 
     @Test
@@ -154,7 +203,7 @@ class StatsControllerTest {
         when(statsRepository.recordedFrom()).thenReturn(FROM);
         when(statsRepository.visits(period, null)).thenReturn(new Visits(2, 1, 3));
         when(statsRepository.visits(new StatsPeriod(today, today), null)).thenReturn(Visits.EMPTY);
-        when(statsRepository.buckets(period, null))
+        when(statsRepository.buckets(period, null, Unit.HOUR))
             .thenReturn(List.of(new Bucket(FROM.atTime(8, 0), new Visits(2, 1, 3))));
         when(statsRepository.posts(period, null))
             .thenReturn(List.of(new RankedPost(42, "공개 글", 3L, "개발", FROM.atTime(9, 30), 1, 3, null)));
@@ -183,7 +232,7 @@ class StatsControllerTest {
             .thenReturn(Optional.of(post));
         when(statsRepository.recordedFrom()).thenReturn(FROM);
         when(statsRepository.visits(period, 42L)).thenReturn(new Visits(2, 2, 4));
-        when(statsRepository.buckets(period, 42L)).thenReturn(List.of(
+        when(statsRepository.buckets(period, 42L, Unit.HOUR)).thenReturn(List.of(
             new Bucket(FROM.atTime(23, 0), new Visits(2, 2, 3)),
             new Bucket(FROM.atStartOfDay(), new Visits(1, 1, 1))));
 
@@ -198,6 +247,25 @@ class StatsControllerTest {
             .andExpect(jsonPath("$.result.buckets[23].hour").value(23))
             .andExpect(jsonPath("$.result.buckets[23].readerCount").value(2))
             .andExpect(jsonPath("$.result.buckets[23].viewCount").value(3));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "HOUR, 2026-01-31",
+        "DAY, 2026-01-03",
+        "MONTH, 2026-01-03",
+        "hour, 2026-01-03",
+        "'', 2026-01-03"
+    })
+    @WithMockUser(roles = "ADMIN")
+    void 허용되지_않는_단위나_시간별_기간은_두_API_모두_400을_반환한다(
+        String unit, String to) throws Exception {
+        mvc.perform(get(STATS).param("from", FROM.toString()).param("to", to).param("unit", unit))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION400"));
+        mvc.perform(get(POST_STATS, 42).param("from", FROM.toString()).param("to", to).param("unit", unit))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION400"));
     }
 
     @ParameterizedTest
@@ -247,5 +315,11 @@ class StatsControllerTest {
         mvc.perform(get(POST_STATS, 42).param("from", FROM.toString()).param("to", TO.toString()))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("RESOURCE404"));
+    }
+
+    private ObjectNode resultWithoutBuckets(MvcResult response) throws Exception {
+        ObjectNode result = (ObjectNode) objectMapper.readTree(response.getResponse().getContentAsByteArray())
+            .get("result");
+        return result.remove(List.of("unit", "buckets"));
     }
 }

@@ -33,7 +33,7 @@ class StatsPeriodTest {
     void 오늘_시간별_버킷은_현재_시간까지_채운다(int hour) {
         StatsPeriod period = new StatsPeriod(TODAY, TODAY);
 
-        assertThat(period.bucketStarts(TODAY.atTime(hour, 42)))
+        assertThat(period.bucketStarts(period.unit(), TODAY.atTime(hour, 42)))
             .hasSize(hour + 1)
             .extracting(LocalDateTime::getHour)
             .startsWith(0)
@@ -45,10 +45,35 @@ class StatsPeriodTest {
         LocalDate yesterday = TODAY.minusDays(1);
         StatsPeriod period = new StatsPeriod(yesterday, yesterday);
 
-        assertThat(period.bucketStarts(TODAY.atStartOfDay()))
+        assertThat(period.bucketStarts(period.unit(), TODAY.atStartOfDay()))
             .hasSize(24)
             .startsWith(yesterday.atStartOfDay())
             .endsWith(yesterday.atTime(23, 0));
+    }
+
+    @Test
+    void 시간별_요청은_최대_30일까지_일자마다_시간_칸을_반환한다() {
+        LocalDate from = LocalDate.of(2026, 1, 1);
+        StatsPeriod period = new StatsPeriod(from, from.plusDays(29));
+        Unit unit = period.unit("HOUR");
+
+        assertThat(unit).isEqualTo(Unit.HOUR);
+        assertThat(period.bucketStarts(unit, TODAY.atStartOfDay()))
+            .hasSize(720)
+            .startsWith(from.atStartOfDay())
+            .endsWith(period.to().atTime(23, 0));
+    }
+
+    @Test
+    void 오늘까지_여러_날을_조회하면_지난_날은_23시까지_오늘은_현재_시간까지_채운다() {
+        LocalDate yesterday = TODAY.minusDays(1);
+        StatsPeriod period = new StatsPeriod(yesterday, TODAY);
+        var buckets = period.bucketStarts(period.unit("HOUR"), TODAY.atTime(2, 15));
+
+        assertThat(buckets)
+            .hasSize(27)
+            .startsWith(yesterday.atStartOfDay())
+            .endsWith(yesterday.atTime(23, 0), TODAY.atStartOfDay(), TODAY.atTime(1, 0), TODAY.atTime(2, 0));
     }
 
     @Test

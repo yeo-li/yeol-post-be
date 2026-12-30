@@ -53,20 +53,18 @@ public class StatsRepository {
             .single();
     }
 
-    public List<Bucket> buckets(StatsPeriod period, Long postId) {
-        Unit unit = period.unit();
-        String bucketExpression = switch (unit) {
-            case HOUR -> "HOUR(a.created_at)";
-            case DAY -> "DATE_FORMAT(a.created_at, '%Y-%m-%d')";
+    public List<Bucket> buckets(StatsPeriod period, Long postId, Unit unit) {
+        String dateExpression = switch (unit) {
+            case HOUR, DAY -> "DATE_FORMAT(a.created_at, '%Y-%m-%d')";
             case MONTH -> "DATE_FORMAT(a.created_at, '%Y-%m-01')";
         };
-        String sql = "SELECT " + bucketExpression + " AS bucket, "
+        String hourExpression = unit == Unit.HOUR ? "HOUR(a.created_at)" : "0";
+        String sql = "SELECT " + dateExpression + " AS bucket_date, " + hourExpression + " AS bucket_hour, "
             + VISIT_COUNTS + VISITS_IN_PERIOD + postFilter(postId)
-            + " GROUP BY bucket";
+            + " GROUP BY bucket_date, bucket_hour";
         return forPeriod(sql, period, postId)
             .query((rs, rowNum) -> new Bucket(
-                unit == Unit.HOUR ? period.from().atTime(rs.getInt("bucket"), 0)
-                    : LocalDate.parse(rs.getString("bucket")).atStartOfDay(),
+                LocalDate.parse(rs.getString("bucket_date")).atTime(rs.getInt("bucket_hour"), 0),
                 new Visits(rs.getLong("visitor_count"), rs.getLong("reader_count"),
                     rs.getLong("view_count"))))
             .list();
