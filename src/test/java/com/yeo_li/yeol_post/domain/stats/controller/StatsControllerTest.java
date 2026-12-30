@@ -1,6 +1,7 @@
 package com.yeo_li.yeol_post.domain.stats.controller;
 
 import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -84,11 +85,11 @@ class StatsControllerTest {
     void 전체_통계는_빈_날과_비교_불가능한_기간을_표시한다() throws Exception {
         when(statsRepository.recordedFrom()).thenReturn(FROM);
         when(statsRepository.visits(PERIOD, null)).thenReturn(new Visits(5, 3, 4));
-        LocalDate today = StatsPeriod.today();
+        LocalDate today = StatsPeriod.now().toLocalDate();
         when(statsRepository.visits(new StatsPeriod(today, today), null))
             .thenReturn(new Visits(7, 6, 9));
         when(statsRepository.buckets(PERIOD, null))
-            .thenReturn(List.of(new Bucket(FROM, new Visits(5, 3, 4))));
+            .thenReturn(List.of(new Bucket(FROM.atStartOfDay(), new Visits(5, 3, 4))));
         when(statsRepository.posts(PERIOD, null))
             .thenReturn(List.of(new RankedPost(42, "공개 글", 3L, "개발", FROM.atStartOfDay(), 3, 4, null)));
         when(statsRepository.referers(PERIOD, null))
@@ -107,6 +108,7 @@ class StatsControllerTest {
             .andExpect(jsonPath("$.result.previous").value(nullValue()))
             .andExpect(jsonPath("$.result.posts[0].previousReaderCount").value(nullValue()))
             .andExpect(jsonPath("$.result.buckets[0].publishedPosts[0].postId").value(42))
+            .andExpect(jsonPath("$.result.buckets[0].hour").value(nullValue()))
             .andExpect(jsonPath("$.result.buckets[1].visitorCount").value(0))
             .andExpect(jsonPath("$.result.buckets[2].date").value(TO.toString()))
             .andExpect(jsonPath("$.result.sources[0].source").value("GOOGLE"))
@@ -135,12 +137,67 @@ class StatsControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.post.totalViewCount").value(167))
             .andExpect(jsonPath("$.result.summary.viewCount").value(3))
+            .andExpect(jsonPath("$.result.buckets[0].hour").value(nullValue()))
             .andExpect(jsonPath("$.result.buckets[0].viewCount").value(0))
             .andExpect(jsonPath("$.result.previous").value(nullValue()))
             .andExpect(jsonPath("$.result.sources[0].source").value("NAVER"))
             .andExpect(jsonPath("$.result.sources[0].readerCount").value(1))
             .andExpect(jsonPath("$.result.sources[1].source").value("DIRECT"))
             .andExpect(jsonPath("$.result.sources[1].readerCount").value(1));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 하루_전체_통계는_시간마다_방문자와_출간한_글을_표시한다() throws Exception {
+        StatsPeriod period = new StatsPeriod(FROM, FROM);
+        LocalDate today = StatsPeriod.now().toLocalDate();
+        when(statsRepository.recordedFrom()).thenReturn(FROM);
+        when(statsRepository.visits(period, null)).thenReturn(new Visits(2, 1, 3));
+        when(statsRepository.visits(new StatsPeriod(today, today), null)).thenReturn(Visits.EMPTY);
+        when(statsRepository.buckets(period, null))
+            .thenReturn(List.of(new Bucket(FROM.atTime(8, 0), new Visits(2, 1, 3))));
+        when(statsRepository.posts(period, null))
+            .thenReturn(List.of(new RankedPost(42, "공개 글", 3L, "개발", FROM.atTime(9, 30), 1, 3, null)));
+
+        mvc.perform(get(STATS).param("from", FROM.toString()).param("to", FROM.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.unit").value("HOUR"))
+            .andExpect(jsonPath("$.result.buckets").value(hasSize(24)))
+            .andExpect(jsonPath("$.result.buckets[0].date").value(FROM.toString()))
+            .andExpect(jsonPath("$.result.buckets[0].hour").value(0))
+            .andExpect(jsonPath("$.result.buckets[8].visitorCount").value(2))
+            .andExpect(jsonPath("$.result.buckets[8].publishedPosts").isEmpty())
+            .andExpect(jsonPath("$.result.buckets[9].visitorCount").value(0))
+            .andExpect(jsonPath("$.result.buckets[9].publishedPosts[0].postId").value(42))
+            .andExpect(jsonPath("$.result.buckets[23].hour").value(23));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 하루_글_통계는_시간별_독자와_조회수를_표시한다() throws Exception {
+        StatsPeriod period = new StatsPeriod(FROM, FROM);
+        Post post = new Post();
+        post.setTitle("공개 글");
+        post.setPublishedAt(FROM.atStartOfDay());
+        when(postRepository.findByIdAndIsPublishedTrueAndIsDeletedFalse(42L))
+            .thenReturn(Optional.of(post));
+        when(statsRepository.recordedFrom()).thenReturn(FROM);
+        when(statsRepository.visits(period, 42L)).thenReturn(new Visits(2, 2, 4));
+        when(statsRepository.buckets(period, 42L)).thenReturn(List.of(
+            new Bucket(FROM.atTime(23, 0), new Visits(2, 2, 3)),
+            new Bucket(FROM.atStartOfDay(), new Visits(1, 1, 1))));
+
+        mvc.perform(get(POST_STATS, 42).param("from", FROM.toString()).param("to", FROM.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.unit").value("HOUR"))
+            .andExpect(jsonPath("$.result.buckets").value(hasSize(24)))
+            .andExpect(jsonPath("$.result.buckets[0].hour").value(0))
+            .andExpect(jsonPath("$.result.buckets[0].readerCount").value(1))
+            .andExpect(jsonPath("$.result.buckets[1].viewCount").value(0))
+            .andExpect(jsonPath("$.result.buckets[23].date").value(FROM.toString()))
+            .andExpect(jsonPath("$.result.buckets[23].hour").value(23))
+            .andExpect(jsonPath("$.result.buckets[23].readerCount").value(2))
+            .andExpect(jsonPath("$.result.buckets[23].viewCount").value(3));
     }
 
     @ParameterizedTest

@@ -25,7 +25,7 @@ public record PostStatsResponse(
 
     public record Summary(long readerCount, long viewCount, long likeCount, long commentCount) {}
 
-    public record Bucket(LocalDate date, long readerCount, long viewCount) {}
+    public record Bucket(LocalDate date, Integer hour, long readerCount, long viewCount) {}
 
     public record Source(StatsSource source, long readerCount) {}
 }

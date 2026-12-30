@@ -4,21 +4,51 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.yeo_li.yeol_post.domain.stats.domain.StatsPeriod.Unit;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class StatsPeriodTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 30);
 
     @Test
-    void 양끝을_포함해_62일까지_일별_63일부터_월별이다() {
-        StatsPeriod daily = StatsPeriod.parse("2026-01-01", "2026-03-03", TODAY);
-        StatsPeriod monthly = StatsPeriod.parse("2026-01-01", "2026-03-04", TODAY);
+    void 양끝을_포함해_1일은_시간별_2일부터_92일까지는_일별_93일부터_월별이다() {
+        StatsPeriod hourly = StatsPeriod.parse("2026-01-01", "2026-01-01", TODAY);
+        StatsPeriod twoDays = StatsPeriod.parse("2026-01-01", "2026-01-02", TODAY);
+        StatsPeriod daily = StatsPeriod.parse("2026-01-01", "2026-04-02", TODAY);
+        StatsPeriod monthly = StatsPeriod.parse("2026-01-01", "2026-04-03", TODAY);
 
+        assertThat(hourly.unit()).isEqualTo(Unit.HOUR);
+        assertThat(twoDays.unit()).isEqualTo(Unit.DAY);
         assertThat(daily.unit()).isEqualTo(Unit.DAY);
         assertThat(monthly.unit()).isEqualTo(Unit.MONTH);
         assertThat(daily.previous()).isEqualTo(
-            new StatsPeriod(LocalDate.of(2025, 10, 31), LocalDate.of(2025, 12, 31)));
+            new StatsPeriod(LocalDate.of(2025, 10, 1), LocalDate.of(2025, 12, 31)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 12, 23})
+    void 오늘_시간별_버킷은_현재_시간까지_채운다(int hour) {
+        StatsPeriod period = new StatsPeriod(TODAY, TODAY);
+
+        assertThat(period.bucketStarts(TODAY.atTime(hour, 42)))
+            .hasSize(hour + 1)
+            .extracting(LocalDateTime::getHour)
+            .startsWith(0)
+            .endsWith(hour);
+    }
+
+    @Test
+    void 지난_날의_시간별_버킷은_자정부터_23시까지_채운다() {
+        LocalDate yesterday = TODAY.minusDays(1);
+        StatsPeriod period = new StatsPeriod(yesterday, yesterday);
+
+        assertThat(period.bucketStarts(TODAY.atStartOfDay()))
+            .hasSize(24)
+            .startsWith(yesterday.atStartOfDay())
+            .endsWith(yesterday.atTime(23, 0));
     }
 
     @Test
