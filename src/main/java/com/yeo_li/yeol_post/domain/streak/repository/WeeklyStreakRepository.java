@@ -16,5 +16,5 @@ public interface WeeklyStreakRepository extends JpaRepository<WeeklyStreak, Long
         "AND w.endDateTime > :date")
     WeeklyStreak findByDateWithinRange(@Param("date") LocalDateTime date);
 
-    List<WeeklyStreak> findTop20ByOrderByYearDescWeekNumberDesc();
+    List<WeeklyStreak> findTop20ByOrderByStartDateTimeDescIdDesc();
 }
