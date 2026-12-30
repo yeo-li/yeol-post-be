@@ -13,8 +13,8 @@ import com.yeo_li.yeol_post.global.logging.StructuredLog;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
-import java.time.temporal.WeekFields;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @RequiredArgsConstructor
 public class StreakService {
+
+    private static final int WEEK_START_HOUR = 6;
 
     private final WeeklyStreakRepositoryFacade weeklyStreakRepositoryFacade;
     private final StreakStatusRepositoryFacade streakStatusRepositoryFacade;
@@ -67,12 +69,11 @@ public class StreakService {
 
     @Transactional
     public void createWeeklyStreak(LocalDateTime date) {
-        LocalDateTime startDateTime = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            .with(LocalTime.MIN).plusHours(6);
+        LocalDateTime startDateTime = startOfWeek(date);
 
         WeeklyStreak streak = WeeklyStreak.builder()
-            .year(getYear(date))
-            .weekNumber(getWeekNumber(date))
+            .year(startDateTime.get(IsoFields.WEEK_BASED_YEAR))
+            .weekNumber(startDateTime.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
             .startDateTime(startDateTime)
             .endDateTime(startDateTime.plusWeeks(1).minusSeconds(1))
             .postCount(0)
@@ -119,13 +120,7 @@ public class StreakService {
     }
 
     private boolean isThisWeek(LocalDateTime dateTime) {
-        LocalDateTime now = LocalDateTime.now().minusHours(6);
-
-        LocalDateTime monday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            .with(LocalTime.MIN);
-
-        LocalDateTime startOfWeek = monday.plusHours(6);
-
+        LocalDateTime startOfWeek = startOfWeek(LocalDateTime.now());
         LocalDateTime endOfWeek = startOfWeek.plusWeeks(1).minusSeconds(1);
 
         return !dateTime.isBefore(startOfWeek) && !dateTime.isAfter(endOfWeek);
@@ -133,11 +128,12 @@ public class StreakService {
 
     @Transactional
     public void createStreakStatus(LocalDateTime date) {
+        LocalDateTime startDateTime = startOfWeek(date);
         StreakStatus latestStreakStatus = streakStatusRepositoryFacade.findLatest();
 
         StreakStatus streakStatus = StreakStatus.builder()
-            .year(getYear(date))
-            .weekNumber(getWeekNumber(date))
+            .year(startDateTime.get(IsoFields.WEEK_BASED_YEAR))
+            .weekNumber(startDateTime.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
             .currentStreakLength(latestStreakStatus.getCurrentStreakLength() + 1)
             .maxStreakLength(Math.max(latestStreakStatus.getMaxStreakLength(),
                 latestStreakStatus.getCurrentStreakLength() + 1))
@@ -159,11 +155,12 @@ public class StreakService {
 
     @Transactional
     public void createInitStreakStatus(LocalDateTime date) {
+        LocalDateTime startDateTime = startOfWeek(date);
         StreakStatus latestStreakStatus = streakStatusRepositoryFacade.findLatest();
 
         StreakStatus streakStatus = StreakStatus.builder()
-            .year(getYear(date))
-            .weekNumber(getWeekNumber(date))
+            .year(startDateTime.get(IsoFields.WEEK_BASED_YEAR))
+            .weekNumber(startDateTime.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
             .currentStreakLength(0)
             .maxStreakLength(latestStreakStatus.getMaxStreakLength())
             .build();
@@ -213,27 +210,9 @@ public class StreakService {
         createInitStreakStatus(dateTime.minusDays(1));
     }
 
-    private int getWeekNumber(LocalDateTime dateTime) {
-        LocalDateTime thisWeek = dateTime.minusHours(6);
-
-        LocalDateTime monday = thisWeek.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            .with(LocalTime.MIN);
-
-        LocalDateTime startOfWeek = monday.plusHours(6);
-        WeekFields weekFields = WeekFields.ISO;
-
-        return startOfWeek.get(weekFields.weekOfYear());
-    }
-
-    private int getYear(LocalDateTime dateTime) {
-        LocalDateTime thisWeek = dateTime.minusHours(6);
-
-        LocalDateTime monday = thisWeek.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            .with(LocalTime.MIN);
-
-        LocalDateTime startOfWeek = monday.plusHours(6);
-        WeekFields weekFields = WeekFields.ISO;
-
-        return startOfWeek.get(weekFields.weekBasedYear());
+    private LocalDateTime startOfWeek(LocalDateTime dateTime) {
+        return dateTime.minusHours(WEEK_START_HOUR)
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .with(LocalTime.of(WEEK_START_HOUR, 0));
     }
 }

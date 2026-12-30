@@ -14,7 +14,7 @@ public class WeeklyStreakRepositoryFacade {
     private final WeeklyStreakRepository weeklyStreakRepository;
 
     public List<WeeklyStreak> findRecentWeeklyStreaks() {
-        return weeklyStreakRepository.findTop20ByOrderByYearDescWeekNumberDesc();
+        return weeklyStreakRepository.findTop20ByOrderByStartDateTimeDescIdDesc();
     }
 
     public WeeklyStreak findWeeklyStreakByDateTime(LocalDateTime date) {
