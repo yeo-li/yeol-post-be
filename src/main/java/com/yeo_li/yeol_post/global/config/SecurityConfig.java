@@ -138,6 +138,7 @@ public class SecurityConfig {
 
                 // admin endpoint
                 .requestMatchers("/api/v1/drafts/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/stats/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST,
                     "/api/v1/posts",
                     "/api/v1/categories"

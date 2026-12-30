@@ -1,0 +1,167 @@
+package com.yeo_li.yeol_post.domain.stats.service;
+
+import com.yeo_li.yeol_post.domain.category.Category;
+import com.yeo_li.yeol_post.domain.post.domain.Post;
+import com.yeo_li.yeol_post.domain.post.repository.PostRepository;
+import com.yeo_li.yeol_post.domain.stats.domain.StatsPeriod;
+import com.yeo_li.yeol_post.domain.stats.domain.StatsPeriod.Unit;
+import com.yeo_li.yeol_post.domain.stats.domain.StatsSource;
+import com.yeo_li.yeol_post.domain.stats.dto.response.PostStatsResponse;
+import com.yeo_li.yeol_post.domain.stats.dto.response.StatsResponse;
+import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository;
+import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository.Bucket;
+import com.yeo_li.yeol_post.domain.stats.repository.StatsRepository.Visits;
+import com.yeo_li.yeol_post.global.common.response.code.resultCode.ErrorStatus;
+import com.yeo_li.yeol_post.global.common.response.exception.GeneralException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+public class StatsService {
+
+    private final StatsRepository statsRepository;
+    private final PostRepository postRepository;
+
+    public StatsResponse getStats(String from, String to) {
+        LocalDate today = StatsPeriod.today();
+        StatsPeriod period = StatsPeriod.parse(from, to, today);
+        LocalDate recordedFrom = statsRepository.recordedFrom();
+        StatsPeriod previous = previousPeriod(period, recordedFrom);
+        Unit unit = period.unit();
+
+        Visits visits = statsRepository.visits(period, null);
+        Visits todayVisits = period.from().equals(today) ? visits
+            : statsRepository.visits(new StatsPeriod(today, today), null);
+        List<StatsResponse.Post> posts = statsRepository.posts(period, previous).stream()
+            .map(post -> new StatsResponse.Post(post.postId(), post.title(), post.categoryId(),
+                post.categoryName(), post.publishedAt(), post.readerCount(), post.viewCount(),
+                post.previousReaderCount()))
+            .toList();
+        Map<LocalDate, List<StatsResponse.PublishedPost>> publications = publications(period, posts);
+        Map<LocalDate, Visits> byDate = visitsByDate(period, null);
+        List<StatsResponse.Bucket> buckets = new ArrayList<>();
+
+        for (LocalDate date = unit.bucketOf(period.from()); !date.isAfter(period.to());
+            date = unit.nextBucket(date)) {
+            Visits bucket = byDate.getOrDefault(date, Visits.EMPTY);
+            buckets.add(new StatsResponse.Bucket(date, bucket.visitorCount(), bucket.readerCount(),
+                publications.getOrDefault(date, List.of())));
+        }
+
+        List<StatsResponse.Source> sources = sources(period, null, visits.visitorCount()).stream()
+            .map(source -> new StatsResponse.Source(source.getKey(), source.getValue()))
+            .toList();
+        return new StatsResponse(recordedFrom, period.from(), period.to(), unit,
+            new StatsResponse.Today(todayVisits.visitorCount(), todayVisits.readerCount()),
+            summary(period, visits),
+            previous == null ? null : summary(previous, statsRepository.visits(previous, null)),
+            buckets, posts, sources);
+    }
+
+    public PostStatsResponse getPostStats(long postId, String from, String to) {
+        StatsPeriod period = StatsPeriod.parse(from, to, StatsPeriod.today());
+        Post post = postRepository.findByIdAndIsPublishedTrueAndIsDeletedFalse(postId)
+            .orElseThrow(() -> new GeneralException(ErrorStatus.RESOURCE_NOT_FOUND));
+        Category category = post.getCategory();
+        LocalDateTime publishedAt = post.getPublishedAt();
+        PostStatsResponse.Post postInfo = new PostStatsResponse.Post(postId, post.getTitle(),
+            category == null ? null : category.getId(), category == null ? null : category.getCategoryName(),
+            publishedAt, post.getViews() == null ? 0 : post.getViews());
+
+        LocalDate recordedFrom = statsRepository.recordedFrom();
+        StatsPeriod previous = previousPeriod(period, recordedFrom);
+        if (publishedAt == null || (previous != null
+            && previous.from().isBefore(publishedAt.toLocalDate()))) {
+            previous = null;
+        }
+
+        Visits visits = statsRepository.visits(period, postId);
+        Unit unit = period.unit();
+        Map<LocalDate, Visits> byDate = visitsByDate(period, postId);
+        List<PostStatsResponse.Bucket> buckets = new ArrayList<>();
+
+        for (LocalDate date = unit.bucketOf(period.from()); !date.isAfter(period.to());
+            date = unit.nextBucket(date)) {
+            Visits bucket = byDate.getOrDefault(date, Visits.EMPTY);
+            buckets.add(new PostStatsResponse.Bucket(date, bucket.readerCount(), bucket.viewCount()));
+        }
+
+        List<PostStatsResponse.Source> sources = sources(period, postId, visits.readerCount()).stream()
+            .map(source -> new PostStatsResponse.Source(source.getKey(), source.getValue()))
+            .toList();
+        return new PostStatsResponse(recordedFrom, period.from(), period.to(), unit, postInfo,
+            postSummary(period, postId, visits),
+            previous == null ? null : postSummary(previous, postId, statsRepository.visits(previous, postId)),
+            buckets, sources);
+    }
+
+    private StatsPeriod previousPeriod(StatsPeriod period, LocalDate recordedFrom) {
+        StatsPeriod previous = period.previous();
+        return recordedFrom == null || previous.from().isBefore(recordedFrom) ? null : previous;
+    }
+
+    private StatsResponse.Summary summary(StatsPeriod period, Visits visits) {
+        return new StatsResponse.Summary(visits.visitorCount(), visits.readerCount(), visits.viewCount(),
+            statsRepository.likes(period, null), statsRepository.comments(period, null),
+            statsRepository.subscribers(period));
+    }
+
+    private PostStatsResponse.Summary postSummary(StatsPeriod period, long postId, Visits visits) {
+        return new PostStatsResponse.Summary(visits.readerCount(), visits.viewCount(),
+            statsRepository.likes(period, postId), statsRepository.comments(period, postId));
+    }
+
+    private Map<LocalDate, List<StatsResponse.PublishedPost>> publications(StatsPeriod period,
+        List<StatsResponse.Post> posts) {
+        Map<LocalDate, List<StatsResponse.PublishedPost>> byDate = new HashMap<>();
+        for (StatsResponse.Post post : posts) {
+            if (post.publishedAt() != null && !post.publishedAt().isBefore(period.start())
+                && post.publishedAt().isBefore(period.until())) {
+                LocalDate date = period.unit().bucketOf(post.publishedAt().toLocalDate());
+                byDate.computeIfAbsent(date, key -> new ArrayList<>())
+                    .add(new StatsResponse.PublishedPost(post.postId(), post.title()));
+            }
+        }
+        return byDate;
+    }
+
+    private Map<LocalDate, Visits> visitsByDate(StatsPeriod period, Long postId) {
+        return statsRepository.buckets(period, postId).stream()
+            .collect(Collectors.toMap(Bucket::date, Bucket::visits));
+    }
+
+    private List<Map.Entry<StatsSource, Long>> sources(StatsPeriod period, Long postId, long audience) {
+        if (audience == 0) {
+            return List.of();
+        }
+
+        Map<StatsSource, Long> counts = new EnumMap<>(StatsSource.class);
+        long attributed = 0;
+        for (StatsRepository.RefererCount row : statsRepository.referers(period, postId)) {
+            counts.merge(StatsSource.fromReferer(row.referer()), row.visitorCount(), Long::sum);
+            attributed += row.visitorCount();
+        }
+        if (attributed < audience) {
+            counts.merge(StatsSource.DIRECT, audience - attributed, Long::sum);
+        }
+        return counts.entrySet().stream()
+            .sorted(Comparator.<Map.Entry<StatsSource, Long>, Boolean>comparing(
+                    entry -> entry.getKey() == StatsSource.OTHER)
+                .thenComparing(Map.Entry.comparingByValue(Comparator.reverseOrder()))
+                .thenComparing(Map.Entry.comparingByKey()))
+            .toList();
+    }
+}
