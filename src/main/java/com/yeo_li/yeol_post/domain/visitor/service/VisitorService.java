@@ -7,7 +7,6 @@ import com.yeo_li.yeol_post.domain.visitor.dto.response.VisitorResponse;
 import com.yeo_li.yeol_post.domain.visitor.dto.response.VisitorResponse.DailyVisitorCount;
 import com.yeo_li.yeol_post.domain.visitor.facade.AccessLogRepositoryFacade;
 import com.yeo_li.yeol_post.domain.visitor.facade.DailyVisitRepositoryFacade;
-import com.yeo_li.yeol_post.domain.visitor.repository.ExcludedVisitorRepository;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -32,22 +31,17 @@ public class VisitorService {
     private final AccessLogRepositoryFacade accessLogRepositoryFacade;
     private final DailyVisitRepositoryFacade dailyVisitRepositoryFacade;
     private final VisitorStatsService visitorStatsService;
-    private final ExcludedVisitorRepository excludedVisitorRepository;
     private final PostRepository postRepository;
 
 
     // 방문자 접근 기록 수집 기능
     @Transactional
     public void saveAccessLog(AccessLogCreateCommand command) {
-        if (command.admin()) {
-            excludedVisitorRepository.insertIfAbsent(command.visitorId());
-            return;
-        }
-        if (command.crawler() || excludedVisitorRepository.exists(command.visitorId())) {
+        if (command.crawler()) {
             return;
         }
 
-        Long postId = parsePostId(command.pageUrl());
+        Long postId = command.admin() ? null : parsePostId(command.pageUrl());
         if (postId != null && !postRepository.existsById(postId)) {
             postId = null;
         }

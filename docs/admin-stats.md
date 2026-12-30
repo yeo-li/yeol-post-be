@@ -1,25 +1,8 @@
 # 관리자 통계 운영
 
 Liquibase 020은 기존 방문 로그에서 글 URL의 경로를 확인해 존재하는 글의 ID를 채운다.
-배포 이후에는 관리자 세션으로 방문 기록 API를 호출한 브라우저가 자동으로 통계에서
-제외된다. 이전 관리자 브라우저도 제외하려면 020을 적용한 다음 아래 쿼리로 후보를 확인한다.
+022는 `excluded_visitor`에 기록된 브라우저의 과거 방문 로그에서 `post_id`만 비운다.
+이 방문은 전체 방문자와 유입 경로 집계에 포함된다. 제외 목록은 022의 과거 로그 보정에 사용한다.
 
-```sql
-SELECT a.visitor_id AS visitorId,
-       COUNT(*) AS totalViews,
-       SUM(CASE WHEN a.page_url LIKE 'https://blog.yeo-li.com/admin%' THEN 1 ELSE 0 END) AS adminViews,
-       MIN(a.created_at) AS firstAt,
-       MAX(a.created_at) AS lastAt
-FROM access_log a
-GROUP BY a.visitor_id
-HAVING adminViews > 0
-ORDER BY adminViews DESC;
-```
-
-관리 화면 기록이 1~2회뿐인 후보는 건너뛰고, 관리자 소유로 확인한 브라우저만 등록한다.
-잘못 등록했다면 `excluded_visitor`에서 해당 ID를 삭제하면 기존 방문이 다시 집계된다.
-
-```sql
-INSERT IGNORE INTO excluded_visitor (visitor_id, created_at, updated_at)
-VALUES (:confirmedVisitorId, UTC_TIMESTAMP(6) + INTERVAL 9 HOUR, UTC_TIMESTAMP(6) + INTERVAL 9 HOUR);
-```
+관리자 세션의 새 방문은 `post_id`를 비워 저장한다. 방문자 수에는 포함되며,
+글 독자와 기간 조회수 집계에는 포함되지 않는다. 관리자 공감과 댓글은 집계에 포함된다.
