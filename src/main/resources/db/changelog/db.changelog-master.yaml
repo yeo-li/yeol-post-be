@@ -39,3 +39,5 @@ databaseChangeLog:
       file: db/changelog/v1_0/019-support-anonymous-comments.yaml
   - include:
       file: db/changelog/v1_0/020-add-visitor-stats.yaml
+  - include:
+      file: db/changelog/v1_0/021-align-excluded-visitor-collation.yaml
