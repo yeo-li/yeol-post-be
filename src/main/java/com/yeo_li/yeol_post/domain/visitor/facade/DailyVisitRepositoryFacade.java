@@ -14,20 +14,11 @@ public class DailyVisitRepositoryFacade {
     private final DailyVisitRepository dailyVisitRepository;
 
     public Long countTotalCount() {
-        Long totalCount = 0L;
-        List<DailyVisit> dailyVisits = dailyVisitRepository.findAll();
-        for (DailyVisit dailyVisit : dailyVisits) {
-            totalCount += dailyVisit.getVisitCount();
-        }
-        return totalCount;
+        return dailyVisitRepository.sumVisitCount();
     }
 
-    public Long countTodayCount(LocalDate visitDate) {
-        DailyVisit dailyVisits = dailyVisitRepository.findDailyVisitByVisitDate(visitDate);
-        if (dailyVisits == null) {
-            return 0L;
-        }
-        return dailyVisits.getVisitCount();
+    public List<DailyVisit> findByVisitDateBetween(LocalDate from, LocalDate to) {
+        return dailyVisitRepository.findAllByVisitDateBetween(from, to);
     }
 
     public DailyVisit findDailyVisitByVisitDate(LocalDate visitDate) {
