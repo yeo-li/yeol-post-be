@@ -15,7 +15,6 @@ import com.yeo_li.yeol_post.domain.visitor.dto.VisitorCommandFactory;
 import com.yeo_li.yeol_post.domain.visitor.facade.AccessLogRepositoryFacade;
 import com.yeo_li.yeol_post.domain.visitor.facade.DailyVisitRepositoryFacade;
 import com.yeo_li.yeol_post.domain.visitor.repository.DailyVisitRepository;
-import com.yeo_li.yeol_post.domain.visitor.repository.ExcludedVisitorRepository;
 import com.yeo_li.yeol_post.domain.visitor.service.VisitorService;
 import com.yeo_li.yeol_post.domain.visitor.service.VisitorStatsService;
 import com.yeo_li.yeol_post.global.config.SecurityConfig;
@@ -55,9 +54,6 @@ class VisitorControllerTest {
 
     @MockitoBean
     private VisitorStatsService visitorStatsService;
-
-    @MockitoBean
-    private ExcludedVisitorRepository excludedVisitorRepository;
 
     @MockitoBean
     private PostRepository postRepository;

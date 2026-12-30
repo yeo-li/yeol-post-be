@@ -21,7 +21,6 @@ public class StatsRepository {
     private static final String VISITS_IN_PERIOD = """
         FROM access_log a
         WHERE a.created_at >= :start AND a.created_at < :until
-          AND NOT EXISTS (SELECT 1 FROM excluded_visitor e WHERE e.visitor_id = a.visitor_id)
         """;
     private static final String POST_FILTER = " AND a.post_id = :postId\n";
 
@@ -36,7 +35,6 @@ public class StatsRepository {
                 SELECT DATE(a.created_at)
                 FROM access_log a
                 WHERE a.created_at IS NOT NULL
-                  AND NOT EXISTS (SELECT 1 FROM excluded_visitor e WHERE e.visitor_id = a.visitor_id)
                 ORDER BY a.created_at
                 LIMIT 1
                 """)
@@ -86,7 +84,6 @@ public class StatsRepository {
                     FROM access_log a
                     WHERE a.created_at >= :previousStart AND a.created_at < :until
                       AND a.post_id IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM excluded_visitor e WHERE e.visitor_id = a.visitor_id)
                     GROUP BY a.post_id
                 ) r ON r.post_id = p.id
                 WHERE p.is_published = TRUE AND p.is_deleted = FALSE
@@ -117,7 +114,6 @@ public class StatsRepository {
                 ) AS visit_order
                 FROM access_log b
                 WHERE b.created_at >= :start AND b.created_at < :until
-                  AND NOT EXISTS (SELECT 1 FROM excluded_visitor e WHERE e.visitor_id = b.visitor_id)
                   AND (b.referer IS NULL OR NOT REGEXP_LIKE(LOWER(TRIM(b.referer)), :internalReferers))
             """ + readerFilter + """
             ) first_visit ON first_visit.id = a.id AND first_visit.visit_order = 1
@@ -134,9 +130,7 @@ public class StatsRepository {
         return forPeriod("""
                 SELECT COUNT(*)
                 FROM likes a
-                JOIN user u ON u.id = a.user_id
                 WHERE a.created_at >= :start AND a.created_at < :until
-                  AND u.role <> 'ADMIN'
                 """ + postFilter(postId), period, postId)
             .query(Long.class)
             .single();
@@ -146,10 +140,8 @@ public class StatsRepository {
         return forPeriod("""
                 SELECT COUNT(*)
                 FROM comment a
-                LEFT JOIN user u ON u.id = a.user_id
                 WHERE a.created_at >= :start AND a.created_at < :until
                   AND a.deleted_at IS NULL
-                  AND (u.id IS NULL OR u.role <> 'ADMIN')
                 """ + postFilter(postId), period, postId)
             .query(Long.class)
             .single();

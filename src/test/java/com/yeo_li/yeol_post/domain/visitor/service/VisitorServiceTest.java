@@ -11,7 +11,6 @@ import com.yeo_li.yeol_post.domain.visitor.command.AccessLogCreateCommand;
 import com.yeo_li.yeol_post.domain.visitor.domain.AccessLog;
 import com.yeo_li.yeol_post.domain.visitor.dto.VisitorCommandFactory;
 import com.yeo_li.yeol_post.domain.visitor.facade.AccessLogRepositoryFacade;
-import com.yeo_li.yeol_post.domain.visitor.repository.ExcludedVisitorRepository;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -35,23 +34,22 @@ class VisitorServiceTest {
     @Mock
     private VisitorStatsService visitorStatsService;
     @Mock
-    private ExcludedVisitorRepository excludedVisitorRepository;
-    @Mock
     private PostRepository postRepository;
     @InjectMocks
     private VisitorService visitorService;
 
     @Test
-    void 관리자_브라우저는_로그아웃_후에도_집계에서_제외한다() {
+    void 관리자가_글을_열어도_글_번호_없이_방문을_기록한다() {
         MockHttpServletRequest request = request();
         request.addUserRole("ADMIN");
-        visitorService.saveAccessLog(factory().from(request, "https://blog.yeo-li.com/posts/42"));
-        verify(excludedVisitorRepository).insertIfAbsent(visitorId);
-        when(excludedVisitorRepository.exists(visitorId)).thenReturn(true);
+        String pageUrl = "https://blog.yeo-li.com/posts/42";
+        visitorService.saveAccessLog(factory().from(request, pageUrl));
 
-        visitorService.saveAccessLog(factory().from(request(), "https://blog.yeo-li.com/posts/42"));
-
-        verifyNoInteractions(accessLogRepositoryFacade, visitorStatsService, postRepository);
+        verify(accessLogRepositoryFacade).save(argThat(log ->
+            log.getVisitorId().equals(visitorId) && log.getPageUrl().equals(pageUrl)
+                && log.getPostId() == null));
+        verify(visitorStatsService).saveDailyVisitorKey(visitorId);
+        verifyNoInteractions(postRepository);
     }
 
     @ParameterizedTest
