@@ -1,0 +1,12 @@
+databaseChangeLog:
+  - changeSet:
+      id: 022-clear-admin-access-log-post-id
+      author: yeoli
+      dbms: mysql
+      changes:
+        - sql:
+            sql: |
+              UPDATE access_log a
+              JOIN excluded_visitor e ON e.visitor_id = a.visitor_id
+              SET a.post_id = NULL
+              WHERE a.post_id IS NOT NULL;
