@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -168,6 +169,19 @@ class StatsControllerTest {
         mvc.perform(get(POST_STATS, "bad").param("from", FROM.toString()).param("to", TO.toString()))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION400"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 예상하지_못한_서버_오류는_내부_예외_메시지를_반환하지_않는다() throws Exception {
+        when(statsRepository.recordedFrom())
+            .thenThrow(new DataAccessResourceFailureException("SELECT visitor_id FROM access_log"));
+
+        mvc.perform(get(STATS).param("from", FROM.toString()).param("to", TO.toString()))
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.code").value("GLOBAL500"))
+            .andExpect(jsonPath("$.message").value("서버 오류"))
+            .andExpect(jsonPath("$.result").doesNotExist());
     }
 
     @Test
