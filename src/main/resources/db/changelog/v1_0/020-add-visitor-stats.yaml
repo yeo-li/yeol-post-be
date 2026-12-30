@@ -1,0 +1,51 @@
+databaseChangeLog:
+  - changeSet:
+      id: 020-add-access-log-post-id
+      author: yeoli
+      changes:
+        - addColumn:
+            tableName: access_log
+            columns:
+              - column: { name: post_id, type: BIGINT }
+        - createIndex:
+            tableName: access_log
+            indexName: idx_access_log_created_at
+            columns:
+              - column: { name: created_at }
+        - createIndex:
+            tableName: access_log
+            indexName: idx_access_log_post_id_created_at
+            columns:
+              - column: { name: post_id }
+              - column: { name: created_at }
+
+  - changeSet:
+      id: 020-create-excluded-visitor
+      author: yeoli
+      changes:
+        - createTable:
+            tableName: excluded_visitor
+            columns:
+              - column:
+                  name: visitor_id
+                  type: VARCHAR(36)
+                  constraints: { primaryKey: true, nullable: false }
+              - column: { name: created_at, type: DATETIME(6) }
+              - column: { name: updated_at, type: DATETIME(6) }
+
+  - changeSet:
+      id: 020-backfill-access-log-post-id
+      author: yeoli
+      changes:
+        - sql:
+            sql: |
+              UPDATE access_log a
+              JOIN post p ON CAST(p.id AS CHAR) = TRIM(LEADING '0' FROM TRIM(TRAILING '/' FROM
+                SUBSTRING_INDEX(SUBSTRING_INDEX(SUBSTRING_INDEX(a.page_url, '?', 1), '#', 1), '/posts/', -1)))
+              SET a.post_id = p.id
+              WHERE a.post_id IS NULL
+                AND REGEXP_LIKE(SUBSTRING_INDEX(SUBSTRING_INDEX(a.page_url, '?', 1), '#', 1),
+                  '^[Hh][Tt][Tt][Pp][Ss]?://[^/]+/posts/[0-9]+/?$', 'c');
+      rollback:
+        - sql:
+            sql: UPDATE access_log SET post_id = NULL;

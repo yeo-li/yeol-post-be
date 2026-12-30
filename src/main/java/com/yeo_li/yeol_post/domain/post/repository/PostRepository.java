@@ -3,6 +3,7 @@ package com.yeo_li.yeol_post.domain.post.repository;
 import com.yeo_li.yeol_post.domain.category.Category;
 import com.yeo_li.yeol_post.domain.post.domain.Post;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,9 @@ import org.springframework.stereotype.Repository;
 public interface PostRepository extends JpaRepository<Post, Long> {
 
     Post findPostById(Long id);
+
+    @EntityGraph(attributePaths = "category")
+    Optional<Post> findByIdAndIsPublishedTrueAndIsDeletedFalse(Long id);
 
     @Query("SELECT p FROM Post p where LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) AND p.isPublished = true")
     List<Post> searchPostByTitle(@Param("keyword") String keyword);

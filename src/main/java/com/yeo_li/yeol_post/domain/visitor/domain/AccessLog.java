@@ -44,4 +44,7 @@ public class AccessLog extends BaseTimeEntity {
 
     @Nullable
     private String pageUrl;
+
+    @Nullable
+    private Long postId;
 }

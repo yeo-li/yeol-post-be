@@ -4,12 +4,17 @@ import com.yeo_li.yeol_post.domain.visitor.command.AccessLogCreateCommand;
 import com.yeo_li.yeol_post.global.util.ClientIpExtractor;
 import com.yeo_li.yeol_post.global.util.HashUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class VisitorCommandFactory {
+
+    private static final Pattern CRAWLER_USER_AGENT =
+        Pattern.compile("bot|crawl|spider|headless|lighthouse");
 
     @Value("${security.visitor.hmac-secret}")
     private String visitorHmacSecret;
@@ -40,7 +45,10 @@ public class VisitorCommandFactory {
             referer,
             osType,
             browserType,
-            pageUrl
+            pageUrl,
+            request.isUserInRole("ADMIN"),
+            userAgent != null
+                && CRAWLER_USER_AGENT.matcher(userAgent.toLowerCase(Locale.ROOT)).find()
         );
     }
 
