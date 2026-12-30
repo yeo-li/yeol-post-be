@@ -103,27 +103,8 @@ public class VisitorController {
         }
     }
 
-    @Operation(summary = "방문자 통계 조회", description = "누적 방문자 수와 오늘 방문자 수를 조회합니다.")
-    @ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "200",
-            description = "조회 성공",
-            content = @Content(
-                mediaType = "application/json",
-                examples = @ExampleObject(value = """
-                    {
-                      "is_success": true,
-                      "code": "GLOBAL200",
-                      "message": "성공했습니다.",
-                      "result": {
-                        "totalVisitorCount": 20240,
-                        "todayVisitorCount": 312
-                      }
-                    }
-                    """)
-            )
-        )
-    })
+    @Operation(summary = "방문자 통계 조회",
+        description = "누적 방문자 수, 오늘 방문자 수, 오늘을 포함한 최근 30일간 일별 방문자 수를 조회합니다.")
     @GetMapping
     public ResponseEntity<ApiResponse<VisitorResponse>> getVisitorCount() {
         VisitorResponse response = visitorService.getVisitorCount();
