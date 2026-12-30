@@ -2,16 +2,23 @@ package com.yeo_li.yeol_post.domain.visitor.service;
 
 import com.yeo_li.yeol_post.domain.post.repository.PostRepository;
 import com.yeo_li.yeol_post.domain.visitor.command.AccessLogCreateCommand;
+import com.yeo_li.yeol_post.domain.visitor.domain.DailyVisit;
 import com.yeo_li.yeol_post.domain.visitor.dto.response.VisitorResponse;
+import com.yeo_li.yeol_post.domain.visitor.dto.response.VisitorResponse.DailyVisitorCount;
 import com.yeo_li.yeol_post.domain.visitor.facade.AccessLogRepositoryFacade;
 import com.yeo_li.yeol_post.domain.visitor.facade.DailyVisitRepositoryFacade;
 import com.yeo_li.yeol_post.domain.visitor.repository.ExcludedVisitorRepository;
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -19,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class VisitorService {
 
     private static final Pattern POST_PATH = Pattern.compile("/posts/([0-9]+)/?");
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    private static final int RECENT_DAYS = 30;
 
     private final AccessLogRepositoryFacade accessLogRepositoryFacade;
     private final DailyVisitRepositoryFacade dailyVisitRepositoryFacade;
@@ -63,10 +72,16 @@ public class VisitorService {
         }
     }
 
-    // 하루 방문자 수 및 누적 방문자 수 조회 기능
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public VisitorResponse getVisitorCount() {
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate from = today.minusDays(RECENT_DAYS - 1);
         Long totalVisitorCount = dailyVisitRepositoryFacade.countTotalCount();
-        Long todayVisitorCount = dailyVisitRepositoryFacade.countTodayCount(LocalDate.now());
-        return new VisitorResponse(totalVisitorCount, todayVisitorCount);
+        Map<LocalDate, Long> countsByDate = dailyVisitRepositoryFacade.findByVisitDateBetween(from, today).stream()
+            .collect(Collectors.toMap(DailyVisit::getVisitDate, DailyVisit::getVisitCount));
+        List<DailyVisitorCount> recentDays = from.datesUntil(today.plusDays(1))
+            .map(date -> new DailyVisitorCount(date, countsByDate.getOrDefault(date, 0L)))
+            .toList();
+        return new VisitorResponse(totalVisitorCount, recentDays.getLast().visitorCount(), recentDays);
     }
 }
