@@ -22,7 +22,10 @@ public record DraftPostCreateCommand(
     Category category,
     List<String> tags,
     @NotNull
-    Boolean isDeleted
+    Boolean isDeleted,
+    String thumbnailUrl,
+    Integer thumbnailWidth,
+    Integer thumbnailHeight
 ) {
 
     public Post toEntity() {
@@ -37,6 +40,7 @@ public record DraftPostCreateCommand(
         post.setIsDeleted(this.isDeleted);
         post.setCategory(this.category);
         post.setUser(this.user);
+        post.changeThumbnail(thumbnailUrl, thumbnailWidth, thumbnailHeight);
 
         return post;
     }

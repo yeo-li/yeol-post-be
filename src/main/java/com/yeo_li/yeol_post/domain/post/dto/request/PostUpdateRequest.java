@@ -22,7 +22,16 @@ public record PostUpdateRequest(
     Long categoryId,
     @Schema(description = "태그 목록", example = "[\"spring\", \"security\"]")
     @JsonProperty("tags")
-    List<String> tags
+    List<String> tags,
+    @Schema(description = "업로드한 썸네일 이미지 URL. 빈 문자열이면 삭제하고 생략 또는 null이면 유지합니다.", maxLength = 500)
+    @JsonProperty("thumbnail_url")
+    String thumbnailUrl,
+    @Schema(description = "썸네일 가로 픽셀", minimum = "1", maximum = "10000")
+    @JsonProperty("thumbnail_width")
+    Integer thumbnailWidth,
+    @Schema(description = "썸네일 세로 픽셀", minimum = "1", maximum = "10000")
+    @JsonProperty("thumbnail_height")
+    Integer thumbnailHeight
 ) {
 
 }

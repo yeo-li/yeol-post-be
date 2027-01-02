@@ -15,6 +15,9 @@ public class TagService {
     private final TagRepository tagRepository;
 
     public List<Tag> findOrCreateAll(List<String> tagNames) {
+        if (tagNames == null) {
+            return List.of();
+        }
         List<Tag> result = new ArrayList<>();
         for (String name : tagNames) {
             Tag tag = tagRepository.findByTagName(name)

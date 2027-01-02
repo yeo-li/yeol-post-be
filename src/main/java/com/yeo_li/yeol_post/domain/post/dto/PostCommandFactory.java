@@ -52,7 +52,10 @@ public class PostCommandFactory {
             user,
             category,
             request.tags(),
-            isDeleted
+            isDeleted,
+            request.thumbnailUrl(),
+            request.thumbnailWidth(),
+            request.thumbnailHeight()
         );
     }
 
@@ -89,7 +92,10 @@ public class PostCommandFactory {
             user,
             category,
             request.tags(),
-            isDeleted
+            isDeleted,
+            request.thumbnailUrl(),
+            request.thumbnailWidth(),
+            request.thumbnailHeight()
         );
     }
 

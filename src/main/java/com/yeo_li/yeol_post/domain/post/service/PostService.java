@@ -46,9 +46,10 @@ public class PostService {
 
     @Transactional
     public void createPost(PostCreateCommand command) {
+        Post post = command.toEntity();
         List<Tag> tags = tagService.findOrCreateAll(command.tags());
 
-        Post post = postRepository.save(command.toEntity());
+        post = postRepository.save(post);
 
         postTagService.createPostTag(post, tags);
 
@@ -154,15 +155,7 @@ public class PostService {
         for (Post post : posts) {
             List<String> tagNames = tagNamesByPostIds.getOrDefault(post.getId(), new ArrayList<>());
 
-            postResponses.add(new PostResponse(
-                post.getId(),
-                post.getTitle(),
-                post.getSummary(),
-                post.getAuthor(),
-                post.getContent(),
-                post.getViews(),
-                post.getIsPublished(),
-                post.getPublishedAt(),
+            postResponses.add(PostResponse.from(post,
                 CategoryResponse.builder()
                     .categoryId(post.getCategory().getId())
                     .categoryName(post.getCategory().getCategoryName())
@@ -201,6 +194,7 @@ public class PostService {
     @Transactional
     public void updatePost(Long postId, PostUpdateRequest request) {
         Post post = postRepository.findPostById(postId);
+        post.changeThumbnail(request.thumbnailUrl(), request.thumbnailWidth(), request.thumbnailHeight());
 
         if (request.title() != null) {
             post.setTitle(request.title());
@@ -219,15 +213,15 @@ public class PostService {
             post.setCategory(category);
         }
 
-        List<Tag> tags = tagService.findOrCreateAll(request.tags());
-
-        List<PostTag> postTags = postTagService.findPostTagByPostId(postId);
-
-        for (PostTag postTag : postTags) {
-            postTagService.deletePostTag(postTag.getId());
+        Integer tagCount = null;
+        if (request.tags() != null) {
+            List<Tag> tags = tagService.findOrCreateAll(request.tags());
+            for (PostTag postTag : postTagService.findPostTagByPostId(postId)) {
+                postTagService.deletePostTag(postTag.getId());
+            }
+            postTagService.createPostTag(post, tags);
+            tagCount = tags.size();
         }
-
-        postTagService.createPostTag(post, tags);
 
         log.info(StructuredLog.event(
                 "POST_UPDATED",
@@ -237,7 +231,7 @@ public class PostService {
             .field("postId", post.getId())
             .field("userId", post.getUser().getId())
             .field("categoryId", post.getCategory().getId())
-            .field("tagCount", tags.size())
+            .field("tagCount", tagCount)
             .build());
     }
 

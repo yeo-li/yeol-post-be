@@ -43,3 +43,5 @@ databaseChangeLog:
       file: db/changelog/v1_0/021-align-excluded-visitor-collation.yaml
   - include:
       file: db/changelog/v1_0/022-clear-admin-access-log-post-id.yaml
+  - include:
+      file: db/changelog/v1_0/023-add-post-thumbnail.yaml

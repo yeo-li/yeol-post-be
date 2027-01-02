@@ -24,7 +24,10 @@ public record PostCreateCommand(
     // todo : postTag repository, save, findByName 구현
     List<String> tags, // Fact -
     @NotNull
-    Boolean isDeleted // Fact -
+    Boolean isDeleted,
+    String thumbnailUrl,
+    Integer thumbnailWidth,
+    Integer thumbnailHeight
 ) {
 
     public Post toEntity() {
@@ -39,6 +42,7 @@ public record PostCreateCommand(
         post.setIsDeleted(this.isDeleted);
         post.setCategory(this.category);
         post.setUser(this.user);
+        post.changeThumbnail(thumbnailUrl, thumbnailWidth, thumbnailHeight);
 
         return post;
     }
