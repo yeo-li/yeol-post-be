@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 023-add-post-thumbnail
+      author: yeoli
+      changes:
+        - addColumn:
+            tableName: post
+            columns:
+              - column: { name: thumbnail_url, type: VARCHAR(500) }
+              - column: { name: thumbnail_width, type: INT }
+              - column: { name: thumbnail_height, type: INT }

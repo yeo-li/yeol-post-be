@@ -40,10 +40,12 @@ public class DraftPostService {
 
     private final ApplicationEventPublisher publisher;
 
+    @Transactional
     public Long createDraftPost(DraftPostCreateCommand command) {
+        Post post = command.toEntity();
         List<Tag> tags = tagService.findOrCreateAll(command.tags());
 
-        Post post = postRepository.save(command.toEntity());
+        post = postRepository.save(post);
 
         postTagService.createPostTag(post, tags);
 
@@ -64,6 +66,7 @@ public class DraftPostService {
     @Transactional
     public void updateDraftPost(Long postId, PostUpdateRequest request) {
         Post post = postRepository.findPostById(postId);
+        post.changeThumbnail(request.thumbnailUrl(), request.thumbnailWidth(), request.thumbnailHeight());
 
         if (request.title() != null) {
             post.setTitle(request.title());
@@ -82,15 +85,15 @@ public class DraftPostService {
             post.setCategory(category);
         }
 
-        List<Tag> tags = tagService.findOrCreateAll(request.tags());
-
-        List<PostTag> postTags = postTagService.findPostTagByPostId(postId);
-
-        for (PostTag postTag : postTags) {
-            postTagService.deletePostTag(postTag.getId());
+        Integer tagCount = null;
+        if (request.tags() != null) {
+            List<Tag> tags = tagService.findOrCreateAll(request.tags());
+            for (PostTag postTag : postTagService.findPostTagByPostId(postId)) {
+                postTagService.deletePostTag(postTag.getId());
+            }
+            postTagService.createPostTag(post, tags);
+            tagCount = tags.size();
         }
-
-        postTagService.createPostTag(post, tags);
 
         log.info(StructuredLog.event(
                 "DRAFT_POST_UPDATED",
@@ -100,7 +103,7 @@ public class DraftPostService {
             .field("postId", post.getId())
             .field("userId", post.getUser().getId())
             .field("categoryId", post.getCategory().getId())
-            .field("tagCount", tags.size())
+            .field("tagCount", tagCount)
             .build());
     }
 
