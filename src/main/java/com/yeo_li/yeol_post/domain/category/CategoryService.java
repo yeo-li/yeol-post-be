@@ -128,15 +128,7 @@ public class CategoryService {
                 continue;
             }
             Post post = posts.getFirst();
-            PostResponse postResponse = new PostResponse(
-                post.getId(),
-                post.getTitle(),
-                post.getSummary(),
-                post.getAuthor(),
-                post.getContent(),
-                post.getViews(),
-                post.getIsPublished(),
-                post.getPublishedAt(),
+            PostResponse postResponse = PostResponse.from(post,
                 CategoryResponse.builder()
                     .categoryId(post.getCategory().getId())
                     .categoryName(post.getCategory().getCategoryName())

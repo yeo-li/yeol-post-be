@@ -1,8 +1,10 @@
 package com.yeo_li.yeol_post.domain.post.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.yeo_li.yeol_post.domain.category.dto.response.CategoryResponse;
+import com.yeo_li.yeol_post.domain.post.domain.Post;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -47,7 +49,25 @@ public record PostResponse(
     @Schema(description = "게시물 카테고리")
     CategoryResponse category,
     @Schema(description = "게시물 태그 목록", example = "[\"spring\", \"security\"]")
-    List<String> tags
+    List<String> tags,
+
+    @Schema(description = "썸네일 이미지 URL", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    @JsonProperty("thumbnail_url")
+    String thumbnailUrl,
+    @Schema(description = "썸네일 가로 픽셀", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    @JsonProperty("thumbnail_width")
+    Integer thumbnailWidth,
+    @Schema(description = "썸네일 세로 픽셀", nullable = true)
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    @JsonProperty("thumbnail_height")
+    Integer thumbnailHeight
 ) {
 
+    public static PostResponse from(Post post, CategoryResponse category, List<String> tags) {
+        return new PostResponse(post.getId(), post.getTitle(), post.getSummary(), post.getAuthor(),
+            post.getContent(), post.getViews(), post.getIsPublished(), post.getPublishedAt(),
+            category, tags, post.getThumbnailUrl(), post.getThumbnailWidth(), post.getThumbnailHeight());
+    }
 }

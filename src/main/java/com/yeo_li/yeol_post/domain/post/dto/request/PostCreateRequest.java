@@ -21,6 +21,16 @@ public record PostCreateRequest(
     @JsonProperty("category_id")
     Long categoryId,
     @Schema(description = "게시물의 태그 목록", example = "[\"spring\", \"security\"]")
-    List<String> tags) {
+    List<String> tags,
+    @Schema(description = "업로드한 썸네일 이미지 URL", maxLength = 500)
+    @JsonProperty("thumbnail_url")
+    String thumbnailUrl,
+    @Schema(description = "썸네일 가로 픽셀", minimum = "1", maximum = "10000")
+    @JsonProperty("thumbnail_width")
+    Integer thumbnailWidth,
+    @Schema(description = "썸네일 세로 픽셀", minimum = "1", maximum = "10000")
+    @JsonProperty("thumbnail_height")
+    Integer thumbnailHeight
+) {
 
 }
